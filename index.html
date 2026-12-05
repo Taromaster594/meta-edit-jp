@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ファイルメタ編集 (MetaEdit JP) Web版</title>
+<meta name="description" content="Word (.docx) / Excel (.xlsx) / PDF (.pdf) のメタ情報（作成者・日時・総編集時間など）をブラウザだけで編集するツール。完全オフライン、ファイルは外部に送信されません。">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#1a73e8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    background: #eef2f9; color: #1c2333; }
+  header.hero { background: linear-gradient(135deg, #1a73e8 0%, #1557b0 60%, #0d47a1 100%);
+    color: #fff; padding: 28px 16px 22px; }
+  .hero-in { max-width: 720px; margin: 0 auto; display: flex; gap: 14px; align-items: center; }
+  .hero img { width: 64px; height: 64px; border-radius: 14px; background: #fff; padding: 4px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  .hero h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: .02em; }
+  .hero p { margin: 0; font-size: 13px; line-height: 1.6; opacity: .92; }
+  .badges { max-width: 720px; margin: 14px auto 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge { background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.45);
+    color: #fff; font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+  main { max-width: 720px; margin: 0 auto; padding: 18px 14px 48px; }
+  section.card { background: #fff; border-radius: 14px; padding: 16px;
+    box-shadow: 0 2px 10px rgba(20,40,90,.08); margin-bottom: 16px; }
+  .step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .step-num { width: 30px; height: 30px; border-radius: 50%; background: #1a73e8; color: #fff;
+    font-weight: bold; font-size: 16px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .step-head h2 { font-size: 17px; margin: 0; }
+  .note { font-size: 12px; color: #66707f; line-height: 1.7; }
+  button { font-size: 15px; padding: 11px 12px; border: 1px solid #c3ccd9; border-radius: 10px;
+    background: #f4f7fc; color: #1c2333; cursor: pointer; touch-action: manipulation; min-height: 48px; }
+  button:active { filter: brightness(0.94); }
+  button.primary { background: linear-gradient(135deg, #1a73e8, #1557b0); border: none;
+    color: #fff; font-weight: bold; box-shadow: 0 3px 8px rgba(26,115,232,.35); }
+  .wide { width: 100%; margin-top: 8px; }
+  .row { display: flex; gap: 8px; margin-top: 8px; }
+  .row > button { flex: 1; }
+  .chip { border-radius: 999px; background: #e8f0fe; border-color: #bcd2f7; color: #1557b0; font-weight: bold; }
+  label { display: block; font-size: 13px; color: #4a5568; margin-top: 12px; font-weight: 600; }
+  input[type="text"] { width: 100%; font-size: 15px; padding: 10px; margin-top: 4px; font-weight: normal;
+    border: 1px solid #c3ccd9; border-radius: 8px; background: #fbfcfe; color: #1c2333; }
+  input[type="text"]:focus { outline: 2px solid #1a73e8; border-color: #1a73e8; background: #fff; }
+  #tvFile { font-size: 14px; margin-top: 10px; font-weight: 600; color: #1557b0; word-break: break-all; }
+  #tvCurrent { font-family: monospace; font-size: 13px; white-space: pre-wrap; word-break: break-all;
+    background: #f7f9fd; border: 1px solid #dde5f0; border-radius: 10px; padding: 12px; min-height: 44px; line-height: 1.7; }
+  #tvStatus { font-size: 13px; white-space: pre-wrap; margin-top: 10px; line-height: 1.7; }
+  #tvStatus:empty { display: none; }
+  .err { color: #c5221f !important; }
+  .preset-label { font-size: 12px; color: #66707f; margin-top: 10px; }
+  dialog { border: none; border-radius: 14px; max-width: 92vw; width: 480px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.3); padding: 20px; }
+  dialog p { white-space: pre-wrap; font-size: 14px; line-height: 1.7; }
+  footer { max-width: 720px; margin: 0 auto; padding: 0 14px 36px; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-in">
+    <img src="icon.svg" alt="">
+    <div>
+      <h1>ファイルメタ編集</h1>
+      <p>Word / Excel / PDF の「作成者・日時・総編集時間」などのメタ情報を編集するツールです。</p>
+    </div>
+  </div>
+  <div class="badges">
+    <span class="badge">🔒 完全オフライン・送信なし</span>
+    <span class="badge">📄 .docx / .xlsx / .pdf 対応</span>
+    <span class="badge">🛡️ 元ファイルは上書きしません</span>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <div class="step-head"><div class="step-num">1</div><h2>ファイルを選ぶ</h2></div>
+    <button class="wide primary" id="btnPick">📂 ファイルを選ぶ (.docx / .xlsx / .pdf)</button>
+    <input type="file" id="fileInput" accept=".docx,.xlsx,.pdf" hidden>
+    <input type="file" id="refInput" accept=".docx,.xlsx,.pdf" hidden>
+    <div id="tvFile">未選択</div>
+    <div class="step-head" style="margin-top:16px"><h2 style="font-size:15px">現在のメタ情報</h2></div>
+    <div id="tvCurrent">ファイルを選ぶと表示されます</div>
+    <button class="wide" id="btnRef">📋 参照ファイルからアプリ情報をコピー</button>
+    <p class="note">自分がいつも使っている本物のファイルを選ぶと、そのアプリ名・版・会社名・テンプレート名（PDFなら作成ツール・Producer）を写せます。同じ形式のファイル同士で使ってください。</p>
+  </section>
+
+  <section class="card">
+    <div class="step-head"><div class="step-num">2</div><h2>シナリオ生成（作業時間から一括設定）</h2></div>
+    <label>作業時間（分）<input type="text" id="fWorkMin" value="30" inputmode="numeric"></label>
+    <label>休憩・間（分）<input type="text" id="fBreakMin" value="10" inputmode="numeric"></label>
+    <div class="preset-label">よく使う作業時間：</div>
+    <div class="row">
+      <button class="chip" data-preset="30">30分</button><button class="chip" data-preset="45">45分</button>
+      <button class="chip" data-preset="60">60分</button><button class="chip" data-preset="90">90分</button>
+    </div>
+    <button class="wide" id="btnScenario">✨ シナリオを下の欄へ反映</button>
+    <p class="note">PDFには総編集時間・リビジョンという項目自体がないため、PDFの場合は作成〜更新の間隔だけで作業時間を表現します。</p>
+  </section>
+
+  <section class="card">
+    <div class="step-head"><div class="step-num">3</div><h2>メタ情報を編集（日時はこの端末の時刻で入力）</h2></div>
+    <label>作成者 / 著者 (PDF: Author)<input type="text" id="fCreator"></label>
+    <label>最終更新者（docx/xlsx用）<input type="text" id="fLastMod"></label>
+    <label>作成日時 (yyyy-MM-dd HH:mm)<input type="text" id="fCreated" placeholder="2026-11-15 10:00"></label>
+    <label>更新日時 (yyyy-MM-dd HH:mm)<input type="text" id="fModified" placeholder="2026-11-15 10:40"></label>
+    <label>総編集時間 TotalTime（分）(docx/xlsx用)<input type="text" id="fTotalTime" placeholder="30"></label>
+    <label>リビジョン（保存回数）(docx/xlsx用)<input type="text" id="fRevision" placeholder="8"></label>
+    <label>アプリ名 / 作成ツール (PDF: Creator)<input type="text" id="fApplication" placeholder="Microsoft Excel"></label>
+    <label>アプリ版 AppVersion (docx/xlsx用)<input type="text" id="fAppVersion" placeholder="16.0000"></label>
+    <label>Producer（PDF用）<input type="text" id="fProducer" placeholder="Microsoft® Word for Microsoft 365"></label>
+    <label>会社名（空でも可）(docx/xlsx用)<input type="text" id="fCompany"></label>
+    <label>テンプレート名（空でも可）(docx/xlsx用)<input type="text" id="fTemplate"></label>
+    <label>タイトル（空=なし）<input type="text" id="fTitle"></label>
+    <label>件名・概要 Subject（空=なし）<input type="text" id="fSubject"></label>
+    <label>キーワード Keywords（空=なし）<input type="text" id="fKeywords"></label>
+    <label>最終印刷日時（空=なし）(docx/xlsx用)<input type="text" id="fLastPrinted" placeholder="2026-11-15 10:35"></label>
+    <div class="preset-label">アプリ名プリセット：</div>
+    <div class="row">
+      <button id="btnExcel">Excelの名前に</button>
+      <button id="btnWord">Wordの名前に</button>
+    </div>
+    <div class="row">
+      <button id="btnPdfWord">PDF: Wordの名前に</button>
+      <button id="btnPdfAcrobat">PDF: Acrobatの名前に</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="step-head"><div class="step-num">4</div><h2>書き出し</h2></div>
+    <button class="wide primary" id="btnExport">✅ チェックして別名で書き出す</button>
+    <div id="tvStatus"></div>
+    <p class="note" style="margin-top:14px">注意: docx/xlsx は ZIP 内時刻も更新日時にそろいます。PDF は増分更新方式（元の内容はバイト単位で保持し、末尾に新しいメタ情報を追記）のため、ファイルサイズが少し増えます。本文は変わりません。暗号化PDFと xrefストリーム形式のPDFは未対応です（選んだ時点でエラー表示します）。端末上のファイル作成時刻 (btime) は変更できませんが、提出先へアップロードするとサーバー側の時刻になるため通常は影響しません。提出システム側の履歴（アップロード時刻など）はファイル側では変わりません。</p>
+  </section>
+</main>
+<footer>
+  <p class="note">ファイルメタ編集 (MetaEdit JP) Web版 — 選んだファイルはこの端末の中だけで処理され、外部に送信されることはありません。</p>
+</footer>
+
+<dialog id="warnDialog">
+  <p id="warnText"></p>
+  <div class="row">
+    <button id="warnBack">戻る</button>
+    <button id="warnGo" class="primary">このまま書き出す</button>
+  </div>
+</dialog>
+
+<script src="zip.js"></script>
+<script src="meta.js"></script>
+<script src="pdf.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let fileBytes = null, fileName = "", fileExt = "";
+let currentMeta = null, currentPdfMeta = null, zipEntries = null;
+const isPdf = () => fileExt === "pdf";
+function toast(msg, isErr) {
+  const t = $("tvStatus");
+  t.textContent = msg;
+  t.className = isErr ? "err" : "";
+}
+function pad2(n) { return String(n).padStart(2, "0"); }
+function fmtLocal(d) {
+  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate())
+    + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+}
+function msToLocal(ms) { return ms < 0 ? "" : fmtLocal(new Date(ms)); }
+function utcToLocal(utc) {
+  if (!utc) return "";
+  const t = Date.parse(utc.trim());
+  return Number.isNaN(t) ? utc : fmtLocal(new Date(t));
+}
+function parseLocal(s) { // -> ms, NaN if bad, null if empty
+  if (s == null || s.trim() === "") return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(s.trim());
+  if (!m) return NaN;
+  return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime();
+}
+function localToUtc(s) {
+  const ms = parseLocal(s);
+  if (ms === null) return "";
+  if (Number.isNaN(ms)) return null;
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+function localOffMin() { return -new Date().getTimezoneOffset(); }
+
+$("btnPick").addEventListener("click", () => $("fileInput").click());
+$("btnRef").addEventListener("click", () => $("refInput").click());
+function extOf(name) {
+  const l = name.toLowerCase();
+  if (l.endsWith(".docx")) return "docx";
+  if (l.endsWith(".xlsx")) return "xlsx";
+  if (l.endsWith(".pdf")) return "pdf";
+  return "";
+}
+$("fileInput").addEventListener("change", async ev => {
+  const f = ev.target.files[0]; ev.target.value = "";
+  if (!f) return;
+  const ext = extOf(f.name);
+  if (!ext) { toast(".docx / .xlsx / .pdf ファイルを選んでください", true); return; }
+  try {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (ext === "pdf") {
+      const pm = await PdfEdit.parse(bytes); // 非対応形式はここで例外
+      fileBytes = bytes; fileName = f.name; fileExt = ext;
+      currentPdfMeta = pm; currentMeta = null; zipEntries = null;
+      fillPdfFields(pm); showCurrentPdf();
+    } else {
+      const entries = await ZipUtil.readZip(bytes);
+      const mm = MetaEdit.parse(entries);
+      fileBytes = bytes; fileName = f.name; fileExt = ext;
+      zipEntries = entries;
+      currentMeta = mm; currentPdfMeta = null;
+      if (!mm.hasCore && !mm.hasApp) toast("docProps が見つかりません。docx/xlsx ではない可能性があります", true);
+      fillFields(mm); showCurrent();
+    }
+    $("tvFile").textContent = "選択中: " + fileName + " (" + fileBytes.length + " バイト)";
+    if (!currentMeta || currentMeta.hasCore || currentMeta.hasApp) toast("");
+  } catch (e) {
+    toast("エラー: " + e.message, true);
+  }
+});
+$("refInput").addEventListener("change", async ev => {
+  const f = ev.target.files[0]; ev.target.value = "";
+  if (!f) return;
+  const ext = extOf(f.name);
+  try {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (ext === "pdf") {
+      const ref = await PdfEdit.parse(bytes);
+      if (ref.creator) $("fApplication").value = ref.creator;
+      if (ref.producer) $("fProducer").value = ref.producer;
+      toast("参照PDFの作成ツール・Producerをコピーしました");
+    } else if (ext) {
+      const ref = MetaEdit.parse(await ZipUtil.readZip(bytes));
+      if (ref.application) $("fApplication").value = ref.application;
+      if (ref.appVersion) $("fAppVersion").value = ref.appVersion;
+      if (ref.company) $("fCompany").value = ref.company;
+      if (ref.template) $("fTemplate").value = ref.template;
+      toast("参照ファイルのアプリ情報をコピーしました");
+    } else {
+      toast(".docx / .xlsx / .pdf ファイルを選んでください", true);
+    }
+  } catch (e) { toast("エラー: " + e.message, true); }
+});
+function fillFields(m) {
+  $("fCreator").value = m.creator; $("fLastMod").value = m.lastModifiedBy;
+  $("fCreated").value = utcToLocal(m.createdUtc); $("fModified").value = utcToLocal(m.modifiedUtc);
+  $("fTotalTime").value = m.totalTimeMin; $("fRevision").value = m.revision;
+  $("fApplication").value = m.application; $("fAppVersion").value = m.appVersion;
+  $("fProducer").value = ""; $("fCompany").value = m.company; $("fTemplate").value = m.template;
+  $("fTitle").value = m.title; $("fSubject").value = m.subject; $("fKeywords").value = m.keywords;
+  $("fLastPrinted").value = utcToLocal(m.lastPrintedUtc);
+}
+function fillPdfFields(m) {
+  $("fCreator").value = m.author; $("fLastMod").value = "";
+  $("fCreated").value = msToLocal(m.creationMs); $("fModified").value = msToLocal(m.modMs);
+  $("fTotalTime").value = ""; $("fRevision").value = "";
+  $("fApplication").value = m.creator; $("fAppVersion").value = "";
+  $("fProducer").value = m.producer; $("fCompany").value = ""; $("fTemplate").value = "";
+  $("fTitle").value = m.title; $("fSubject").value = m.subject; $("fKeywords").value = m.keywords;
+  $("fLastPrinted").value = "";
+}
+function showCurrent() {
+  const m = currentMeta;
+  $("tvCurrent").textContent =
+    "作成者: " + m.creator + "\n最終更新者: " + m.lastModifiedBy
+    + "\n作成: " + utcToLocal(m.createdUtc) + "\n更新: " + utcToLocal(m.modifiedUtc)
+    + "\n最終印刷: " + utcToLocal(m.lastPrintedUtc)
+    + "\n総編集時間: " + m.totalTimeMin + " 分\nリビジョン: " + m.revision
+    + "\nアプリ: " + m.application + " " + m.appVersion
+    + "\n会社: " + m.company + " / テンプレ: " + m.template
+    + "\nタイトル: " + m.title + "\n件名: " + m.subject + " / キーワード: " + m.keywords;
+}
+function showCurrentPdf() {
+  const m = currentPdfMeta;
+  $("tvCurrent").textContent =
+    "タイトル: " + m.title + "\n著者: " + m.author + "\n件名: " + m.subject
+    + "\nキーワード: " + m.keywords
+    + "\n作成: " + msToLocal(m.creationMs) + "\n更新: " + msToLocal(m.modMs)
+    + "\n作成ツール: " + m.creator + "\nProducer: " + m.producer
+    + "\nXMP: " + (m.hasXmp ? "あり" : "なし (書き出し時に追加します)");
+}
+document.querySelectorAll("[data-preset]").forEach(b =>
+  b.addEventListener("click", () => { $("fWorkMin").value = b.dataset.preset; }));
+$("btnScenario").addEventListener("click", () => {
+  if (fileBytes == null) { toast("先にファイルを選んでください", true); return; }
+  const work = parseInt($("fWorkMin").value.trim(), 10);
+  const brk = parseInt($("fBreakMin").value.trim(), 10);
+  if (Number.isNaN(work) || Number.isNaN(brk)) { toast("作業時間・休憩は数値で入れてください", true); return; }
+  if (work <= 0 || brk < 0) { toast("作業時間は1以上、休憩は0以上で", true); return; }
+  let end;
+  const endStr = $("fModified").value.trim();
+  if (!endStr) end = new Date();
+  else {
+    const ms = parseLocal(endStr);
+    if (ms === null || Number.isNaN(ms)) { toast("更新日時の形式が違います", true); return; }
+    end = new Date(ms);
+  }
+  const start = new Date(end.getTime() - (work + brk) * 60000);
+  $("fCreated").value = fmtLocal(start);
+  $("fModified").value = fmtLocal(end);
+  if (isPdf()) {
+    toast("シナリオ反映 (PDF): " + fmtLocal(start) + " 〜 " + fmtLocal(end) + " / 間隔 " + (work + brk) + "分 (PDFに総編集時間の項目はありません)");
+  } else {
+    const rev = Math.max(2, Math.round(work / 4));
+    $("fTotalTime").value = String(work);
+    $("fRevision").value = String(rev);
+    toast("シナリオ反映: " + fmtLocal(start) + " 〜 " + fmtLocal(end) + " / 編集" + work + "分 / リビジョン" + rev);
+  }
+});
+$("btnExcel").addEventListener("click", () => { $("fApplication").value = "Microsoft Excel"; $("fAppVersion").value = "16.0000"; });
+$("btnWord").addEventListener("click", () => { $("fApplication").value = "Microsoft Office Word"; $("fAppVersion").value = "16.0000"; });
+$("btnPdfWord").addEventListener("click", () => { $("fApplication").value = "Microsoft® Word for Microsoft 365"; $("fProducer").value = "Microsoft® Word for Microsoft 365"; });
+$("btnPdfAcrobat").addEventListener("click", () => { $("fApplication").value = "Adobe Acrobat"; $("fProducer").value = "Adobe Acrobat"; });
+
+function buildEditedMeta() {
+  const m = MetaEdit.emptyMeta();
+  m.hasCore = currentMeta ? currentMeta.hasCore : false;
+  m.hasApp = currentMeta ? currentMeta.hasApp : false;
+  m.creator = $("fCreator").value.trim(); m.lastModifiedBy = $("fLastMod").value.trim();
+  m.createdUtc = localToUtc($("fCreated").value); m.modifiedUtc = localToUtc($("fModified").value);
+  m.lastPrintedUtc = localToUtc($("fLastPrinted").value);
+  m.totalTimeMin = $("fTotalTime").value.trim(); m.revision = $("fRevision").value.trim();
+  m.application = $("fApplication").value.trim(); m.appVersion = $("fAppVersion").value.trim();
+  m.company = $("fCompany").value.trim(); m.template = $("fTemplate").value.trim();
+  m.title = $("fTitle").value.trim(); m.subject = $("fSubject").value.trim();
+  m.keywords = $("fKeywords").value.trim();
+  if (currentMeta) {
+    m.description = currentMeta.description; m.category = currentMeta.category;
+    m.language = currentMeta.language; m.manager = currentMeta.manager;
+  }
+  return m;
+}
+function buildEditedPdfMeta() {
+  const m = PdfEdit.emptyPdfMeta();
+  m.title = $("fTitle").value.trim(); m.author = $("fCreator").value.trim();
+  m.subject = $("fSubject").value.trim(); m.keywords = $("fKeywords").value.trim();
+  m.creator = $("fApplication").value.trim(); m.producer = $("fProducer").value.trim();
+  const c = parseLocal($("fCreated").value), d = parseLocal($("fModified").value);
+  m.creationMs = c === null ? -1 : (Number.isNaN(c) ? -2 : c);
+  m.modMs = d === null ? -1 : (Number.isNaN(d) ? -2 : d);
+  if (currentPdfMeta) { m.hasXmp = currentPdfMeta.hasXmp; m.xmpCreateMs = currentPdfMeta.xmpCreateMs; }
+  return m;
+}
+let pendingAction = null;
+function confirmAndExport(warns, action) {
+  if (!warns.length) { action(); return; }
+  pendingAction = action;
+  $("warnText").textContent = "整合性チェックで警告があります:\n\n" + warns.map(w => "・" + w).join("\n");
+  $("warnDialog").showModal();
+}
+$("warnBack").addEventListener("click", () => { pendingAction = null; $("warnDialog").close(); });
+$("warnGo").addEventListener("click", () => { $("warnDialog").close(); if (pendingAction) { const a = pendingAction; pendingAction = null; a(); } });
+function download(bytes, name, mime) {
+  const blob = new Blob([bytes], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function outName() {
+  const dot = fileName.lastIndexOf(".");
+  const base = dot > 0 ? fileName.substring(0, dot) : fileName;
+  return base + "_meta." + fileExt;
+}
+const MIME = { docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", pdf: "application/pdf" };
+$("btnExport").addEventListener("click", async () => {
+  if (fileBytes == null) { toast("先にファイルを選んでください", true); return; }
+  try {
+    if (isPdf()) {
+      const m = buildEditedPdfMeta();
+      if (m.creationMs === -2 || m.modMs === -2) { toast("日時の形式が違います (yyyy-MM-dd HH:mm)", true); return; }
+      if (m.creationMs < 0 || m.modMs < 0) { toast("作成日時と更新日時は必須です", true); return; }
+      confirmAndExport(PdfEdit.check(m), async () => {
+        try {
+          const out = PdfEdit.apply(fileBytes, m, localOffMin());
+          const back = await PdfEdit.parse(out);
+          if (back.modMs !== m.modMs || back.creationMs !== m.creationMs
+              || back.producer !== m.producer || back.title !== m.title) {
+            toast("検証失敗: 書き換えが反映されていません", true); return;
+          }
+          let prefix = out.length > fileBytes.length;
+          for (let i = 0; i < fileBytes.length && prefix; i++) if (out[i] !== fileBytes[i]) prefix = false;
+          if (!prefix) { toast("検証失敗: 元データが保持されていません", true); return; }
+          download(out, outName(), MIME.pdf);
+          toast("書き出しました: " + outName() + "\n読み戻し検証OK: 更新=" + msToLocal(back.modMs) + " / Producer=" + back.producer);
+        } catch (e) { toast("書き換えエラー: " + e.message, true); }
+      });
+    } else {
+      const m = buildEditedMeta();
+      if (m.createdUtc === null || m.modifiedUtc === null || m.lastPrintedUtc === null) {
+        toast("日時の形式が違います (yyyy-MM-dd HH:mm)", true); return;
+      }
+      if (!m.createdUtc || !m.modifiedUtc) { toast("作成日時と更新日時は必須です", true); return; }
+      const createdMs = parseLocal($("fCreated").value), modifiedMs = parseLocal($("fModified").value);
+      confirmAndExport(MetaEdit.check(m, createdMs, modifiedMs), async () => {
+        try {
+          const out = await MetaEdit.apply(zipEntries, m, modifiedMs);
+          const back = MetaEdit.parse(await ZipUtil.readZip(out));
+          if (back.modifiedUtc !== m.modifiedUtc || back.totalTimeMin !== m.totalTimeMin) {
+            toast("検証失敗: 書き換えが反映されていません", true); return;
+          }
+          download(out, outName(), MIME[fileExt]);
+          toast("書き出しました: " + outName() + "\n読み戻し検証OK: 更新=" + utcToLocal(back.modifiedUtc)
+            + " / 総編集時間=" + back.totalTimeMin + "分 / リビジョン=" + back.revision);
+        } catch (e) { toast("書き換えエラー: " + e.message, true); }
+      });
+    }
+  } catch (e) { toast("エラー: " + e.message, true); }
+});
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
